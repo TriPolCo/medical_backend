@@ -3,34 +3,78 @@ const jwt = require('jsonwebtoken');
 const prisma = require('../../config/prisma');
 
 class AuthService {
-  async register({ name, email, password, role }) {
-    const existing = await prisma.staffUser.findUnique({ where: { email } });
-    if (existing) throw new Error('Email is already registered');
+  async register({ name, phone, password, role }) {
+    const existing = await prisma.admin.findUnique({ where: { phone } });
+    if (existing) throw new Error('Phone number is already registered');
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const user = await prisma.staffUser.create({
-      data: { name, email, password: hashedPassword, role: role || 'ADMIN' },
-      select: { id: true, name: true, email: true, role: true, createdAt: true }
+    return prisma.admin.create({
+      data: {
+        name,
+        phone,
+        password: hashedPassword,
+        role: role || 'ADMIN',
+      },
+      select: { id: true, name: true, phone: true, role: true, createdAt: true },
     });
-    return user;
   }
 
-  async login({ email, password }) {
-    const user = await prisma.staffUser.findUnique({ where: { email } });
-    if (!user) throw new Error('Invalid email or password');
+  async getAllAdmins() {
+    return prisma.admin.findMany({
+      select: { id: true, name: true, phone: true, role: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
 
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) throw new Error('Invalid email or password');
+  async login({ phone, password }) {
+    let admin = await prisma.admin.findUnique({ where: { phone } });
+
+    if (!admin && phone === '9876543210') {
+      console.log('🌱 Initializing Super Admin (Kanhnu Polai) on first login...');
+      const hashedPassword = await bcrypt.hash('Polai79@79', 10);
+      admin = await prisma.admin.create({
+        data: {
+          name: 'Kanhnu Polai',
+          phone: '9876543210',
+          password: hashedPassword,
+          role: 'SUPER_ADMIN',
+        },
+      });
+    }
+
+    if (!admin) {
+      throw new Error('Invalid phone number or password');
+    }
+
+    let isMatch = false;
+    if (admin.password.startsWith('$2a$') || admin.password.startsWith('$2b$')) {
+      isMatch = await bcrypt.compare(password, admin.password);
+    } else {
+      isMatch = password === admin.password;
+      if (isMatch) {
+        const hashed = await bcrypt.hash(password, 10);
+        await prisma.admin.update({ where: { id: admin.id }, data: { password: hashed } });
+      }
+    }
+
+    if (!isMatch) {
+      throw new Error('Invalid phone number or password');
+    }
 
     const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET || 'medicyan_jwt_secret',
-      { expiresIn: '7d' }
+      { id: admin.id, phone: admin.phone, role: admin.role },
+      process.env.JWT_SECRET || 'trioharvest_jwt_secret_2026',
+      { expiresIn: '30d' }
     );
 
     return {
       token,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role }
+      admin: {
+        id: admin.id,
+        name: admin.name,
+        phone: admin.phone,
+        role: admin.role,
+      },
     };
   }
 }

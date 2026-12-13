@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Buyer" ADD COLUMN     "commissionRate" DECIMAL(5,2) NOT NULL DEFAULT 10.00,
+ADD COLUMN     "isActive" BOOLEAN NOT NULL DEFAULT true;

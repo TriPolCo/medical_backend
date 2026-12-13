@@ -7,101 +7,102 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// 1. ADMIN / STAFF USERS
-model StaffUser {
+// 1. ADMIN (Only 3 fields: name, phone, password - Multiple Admins allowed)
+model Admin {
   id        String   @id @default(uuid())
   name      String
-  email     String   @unique
+  phone     String   @unique
   password  String
-  role      String   @default("ADMIN") // ADMIN, PHARMACIST, CASHIER
+  role      String   @default("ADMIN") // SUPER_ADMIN or ADMIN
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
-// 2. CONFIGURATION (BRANDS)
-model Brand {
-  id          String     @id @default(uuid())
-  name        String     @unique
-  description String?
-  createdAt   DateTime   @default(now())
-  medicines   Medicine[]
+// 2. CROP (No Category - Name + Emoji Icon, e.g. 🥦 Cauliflower, 🍆 Brinjal, 🍅 Tomato)
+model Crop {
+  id            String      @id @default(uuid())
+  name          String      @unique // e.g. "Cauliflower", "Brinjal", "Tomato"
+  emoji         String      @default("🌱") // e.g. "🥦", "🍆", "🍅", "🌶️"
+  standardBagKg Decimal     @default(25.00) @db.Decimal(10, 2)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  batches       CropBatch[]
+  saleItems     SaleItem[]
 }
 
-// 3. INVENTORY (MEDICINE & VARIANTS)
-model Medicine {
-  id           String        @id @default(uuid())
-  name         String
-  brandId      String
-  brand        Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  category     String        // Antibiotics, Analgesics, Syrups, etc.
-  form         String        // Tablet, Capsule, Syrup, Injection
-  variant      String?       // "650mg", "100ml Bottle"
-  description  String?
-  minStockThreshold Int?           @default(20)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-  batches      Batch[]
-  invoiceItems InvoiceItem[]
+// 3. PLANTING BATCHES (Tracks planting cycles like Feb/June with Growing Cost)
+model CropBatch {
+  id           String     @id @default(uuid())
+  cropId       String
+  crop         Crop       @relation(fields: [cropId], references: [id], onDelete: Cascade)
+  batchName    String     // e.g. "Feb 2026 Planting", "Batch 1"
+  growingCost  Decimal    @default(0.00) @db.Decimal(12, 2) // Seeds, fertilizers, labor
+  isActive     Boolean    @default(true) // ONLY 1 batch active per crop! Sales auto-link here
+  plantingDate DateTime   @default(now())
+  harvestEnd   DateTime?  // Closed when planting season ends
+  notes        String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  saleItems    SaleItem[]
+
+  @@unique([cropId, batchName])
 }
 
-// 4. INVENTORY (BATCHES WITH PURCHASE/SELL PRICES)
-model Batch {
-  id            String        @id @default(uuid())
-  batchNumber   String        // e.g. "BATCH_01", "BATCH_02"
-  medicineId    String
-  medicine      Medicine      @relation(fields: [medicineId], references: [id], onDelete: Cascade)
-  purchasePrice Decimal       @db.Decimal(10, 2) // e.g. ₹3.00 for Batch 1, ₹2.00 for Batch 2
-  sellingPrice  Decimal       @db.Decimal(10, 2) // e.g. ₹4.00
-  initialStock  Int
-  currentStock  Int           // Units left in this batch
-  expiryDate    String        // "12/2027"
-  supplierName  String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  invoiceItems  InvoiceItem[]
-
-  @@unique([batchNumber, medicineId])
+// 4. BUYER (Simple: Name, Phone, Place)
+model Buyer {
+  id             String      @id @default(uuid())
+  name           String
+  phone          String?
+  place          String?     // e.g. Aska, Berhampur Mandi
+  commissionRate Decimal     @default(10.00) @db.Decimal(5, 2) // Default 10% commission
+  isActive       Boolean     @default(true) // Active or Deactivated
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  sales          SaleEntry[]
 }
 
-// 5. USER / CUSTOMER (PHONE-BASED)
-model Customer {
-  id        String    @id @default(uuid())
-  phone     String    @unique
-  name      String
-  invoices  Invoice[]
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+// 5. SALES ENTRY (One Mandi dispatch/trip with multiple crops)
+model SaleEntry {
+  id               String     @id @default(uuid())
+  entryNumber      String     @unique // e.g. "SALE-2026-001"
+  date             DateTime   @default(now())
+  buyerId          String?    // Optional at dispatch time
+  buyer            Buyer?     @relation(fields: [buyerId], references: [id], onDelete: SetNull)
+  vehicleNo        String?    // e.g. "OD 07 Auto / Pickup"
+  
+  // Pricing & Mandi Commission (OPTIONAL - filled when auction prices settle)
+  commissionRate   Decimal?   @default(10.00) @db.Decimal(5, 2) // 10% Mandi commission
+  subtotal         Decimal?   @db.Decimal(12, 2) // Gross produce value
+  commissionAmount Decimal?   @db.Decimal(10, 2) // Commission cut
+  netPayable       Decimal?   @db.Decimal(12, 2) // subtotal - commission
+  isPriced         Boolean    @default(false)    // False until prices are entered
+  
+  notes            String?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  items            SaleItem[]
+  isOwner Boolean @default(false)
 }
 
-// 6. SALES (INVOICE & PROFIT)
-model Invoice {
-  id            String        @id @default(uuid())
-  invoiceNumber String        @unique
-  customerId    String
-  customer      Customer      @relation(fields: [customerId], references: [id])
-  doctorName    String?       @default("Self")
-  paymentMethod String        @default("Cash")
-  subtotal      Decimal       @db.Decimal(10, 2)
-  discount      Decimal       @default(0.00) @db.Decimal(10, 2)
-  tax           Decimal       @db.Decimal(10, 2)
-  grandTotal    Decimal       @db.Decimal(10, 2)
-  totalProfit   Decimal       @db.Decimal(10, 2) // Exact batch profit
-  createdAt     DateTime      @default(now())
-  items         InvoiceItem[]
-}
-
-// 7. SALES (INVOICE LINE ITEMS)
-model InvoiceItem {
-  id                String   @id @default(uuid())
-  invoiceId         String
-  invoice           Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  medicineId        String
-  medicine          Medicine @relation(fields: [medicineId], references: [id])
-  batchId           String
-  batch             Batch    @relation(fields: [batchId], references: [id])
-  quantity          Int
-  unitPurchasePrice Decimal  @db.Decimal(10, 2)
-  unitSellingPrice  Decimal  @db.Decimal(10, 2)
-  itemProfit        Decimal  @db.Decimal(10, 2) // (selling - purchase) * qty
-  totalPrice        Decimal  @db.Decimal(10, 2)
+// 6. SALE LINE ITEMS (Auto-links to the Crop's Active Batch!)
+model SaleItem {
+  id            String    @id @default(uuid())
+  saleEntryId   String
+  saleEntry     SaleEntry @relation(fields: [saleEntryId], references: [id], onDelete: Cascade)
+  cropId        String
+  crop          Crop      @relation(fields: [cropId], references: [id])
+  batchId       String    // Automatically linked to the active planting batch!
+  batch         CropBatch @relation(fields: [batchId], references: [id])
+  
+  // Quantities & Weights
+  bags          Int       @default(0)
+  looseKg       Decimal   @default(0.00) @db.Decimal(10, 2)
+  extraWeightKg Decimal   @default(0.00) @db.Decimal(10, 2) // Extra weight / tare weight
+  netWeightKg   Decimal   @db.Decimal(10, 2) // (bags * standardBagKg) + looseKg - extraWeightKg
+  
+  // Price (OPTIONAL - rate and total can be empty/null initially)
+  ratePerKg     Decimal?  @db.Decimal(10, 2)
+  itemTotal     Decimal?  @db.Decimal(12, 2) // netWeightKg * ratePerKg
+  
+  createdAt     DateTime  @default(now())
 }

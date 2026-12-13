@@ -1,7 +1,7 @@
 {
-  "name": "medshopbackend",
+  "name": "trioharvest-backend",
   "version": "1.0.0",
-  "description": "MediCyan Medical Store & Pharmacy Management Backend API",
+  "description": "TrioApis",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
@@ -24,20 +24,22 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@prisma/client": "6.4.1",
-    "@whiskeysockets/baileys": "^7.0.0-rc14",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "6.4.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.3",
     "pdfkit": "^0.21.0",
+    "pg": "^8.23.1",
     "pino": "^10.4.0",
     "qrcode": "^1.5.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "nodemon": "^3.1.9",
-    "prisma": "6.4.1"
+    "@types/pg": "^8.23.1",
+    "nodemon": "^3.1.14",
+    "prisma": "6.4.0"
   }
 }
