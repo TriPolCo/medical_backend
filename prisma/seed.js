@@ -6,11 +6,11 @@ async function main() {
 
   // 1. Create Default Admin
   const defaultAdmin = await prisma.admin.upsert({
-    where: { phone: "9876543210" },
+    where: { phone: "9337172632" },
     update: {},
     create: {
       name: "Kanhnu Polai",
-      phone: "9876543210",
+      phone: "9337172632",
       password: "Polai79@79",
       role: "SUPER_ADMIN",
     },
